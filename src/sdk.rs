@@ -109,7 +109,7 @@ impl Sdk {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("เปิด emulator ไม่ได้: {e}"))?;
+            .map_err(|e| format!("Couldn't start the emulator: {e}"))?;
 
         // Forward only problems; the emulator is very chatty at INFO level.
         let stdout = child.stdout.take();

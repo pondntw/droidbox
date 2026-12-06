@@ -78,9 +78,9 @@ fn android_ready() -> (bool, String) {
         .map(|d| d.flatten().any(|e| e.path().extension().is_some_and(|x| x == "ini")))
         .unwrap_or(false);
     match (sdk, has_avd) {
-        (Some(s), true) => (true, format!("พบ Android Emulator แล้ว ({})", s.display())),
-        (Some(_), false) => (false, "พบ Android SDK แต่ยังไม่มีเครื่อง Android".into()),
-        (None, _) => (false, "ยังไม่มี Android Emulator ในเครื่องนี้".into()),
+        (Some(s), true) => (true, format!("Android Emulator found ({})", s.display())),
+        (Some(_), false) => (false, "Android SDK found, but no Android virtual device yet".into()),
+        (None, _) => (false, "The Android Emulator isn't installed on this PC".into()),
     }
 }
 
@@ -159,7 +159,7 @@ fn read_self() -> Result<(Vec<u8>, Vec<u8>), String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut bytes = std::fs::read(&me).map_err(|e| e.to_string())?;
     let n = bytes.len();
-    let broken = || "ไฟล์ติดตั้งไม่สมบูรณ์ (ไม่มี DroidBox อยู่ข้างใน) — ดาวน์โหลดใหม่อีกครั้ง".to_string();
+    let broken = || "The installer is incomplete (DroidBox isn't inside it). Please download it again".to_string();
     if n < 16 || &bytes[n - 16..n - 8] != MAGIC {
         return Err(broken());
     }
@@ -178,13 +178,13 @@ fn write_app_exe(path: &Path, app: &[u8]) -> Result<(), String> {
         return Ok(());
     }
     close_droidbox(path); // probably running: close it and try again
-    std::fs::write(path, app).map_err(|e| format!("เขียน {} ไม่ได้: {e}", path.display()))
+    std::fs::write(path, app).map_err(|e| format!("Couldn't write {}: {e}", path.display()))
 }
 
 fn install(opts: &Options, log: &dyn Fn(String)) -> Result<(), String> {
     let dir = &opts.dir;
-    log(format!("ติดตั้งไปที่ {}", dir.display()));
-    std::fs::create_dir_all(dir).map_err(|e| format!("สร้างโฟลเดอร์ไม่ได้: {e}"))?;
+    log(format!("Installing to {}", dir.display()));
+    std::fs::create_dir_all(dir).map_err(|e| format!("Couldn't create the folder: {e}"))?;
 
     let (stub, app) = read_self()?;
     let exe = dir.join("droidbox.exe");
@@ -193,16 +193,16 @@ fn install(opts: &Options, log: &dyn Fn(String)) -> Result<(), String> {
     std::fs::write(dir.join("README.md"), README).map_err(|e| e.to_string())?;
     // The uninstaller is this program without the payload.
     let uninstaller = dir.join("uninstall.exe");
-    std::fs::write(&uninstaller, &stub).map_err(|e| format!("สร้าง uninstall.exe ไม่ได้: {e}"))?;
-    log("คัดลอกไฟล์แล้ว".into());
+    std::fs::write(&uninstaller, &stub).map_err(|e| format!("Couldn't create uninstall.exe: {e}"))?;
+    log("Files copied".into());
 
     if opts.desktop {
         create_shortcut(opts, "Desktop", &exe)?;
-        log("สร้าง shortcut บน Desktop แล้ว".into());
+        log("Desktop shortcut created".into());
     }
     if opts.start_menu {
         create_shortcut(opts, "Programs", &exe)?;
-        log("เพิ่มใน Start Menu แล้ว".into());
+        log("Added to the Start Menu".into());
     }
     if opts.register {
         let size_kb = ((app.len() + stub.len() + SETUP_ANDROID.len() + README.len()) / 1024).to_string();
@@ -216,7 +216,7 @@ fn install(opts: &Options, log: &dyn Fn(String)) -> Result<(), String> {
         reg_set("EstimatedSize", "REG_DWORD", &size_kb)?;
         reg_set("NoModify", "REG_DWORD", "1")?;
         reg_set("NoRepair", "REG_DWORD", "1")?;
-        log("ลงทะเบียนใน Apps & features แล้ว (ถอนการติดตั้งได้จากที่นั่น)".into());
+        log("Registered in Apps & features (uninstall from there)".into());
     }
 
     if opts.android {
@@ -229,12 +229,12 @@ fn install(opts: &Options, log: &dyn Fn(String)) -> Result<(), String> {
         if opts.launch {
             cmd.arg("-Launch").arg(&exe);
         }
-        cmd.creation_flags(CREATE_NEW_CONSOLE).spawn().map_err(|e| format!("เริ่มติดตั้ง Android ไม่ได้: {e}"))?;
-        log("เปิดหน้าต่างติดตั้ง Android Emulator แล้ว — ทำตามในหน้าต่างนั้น (กด y เพื่อยอมรับ license)".into());
+        cmd.creation_flags(CREATE_NEW_CONSOLE).spawn().map_err(|e| format!("Couldn't start the Android setup: {e}"))?;
+        log("Opened the Android Emulator setup window. Follow it there (press y to accept the licenses)".into());
     } else if opts.launch {
-        Command::new(&exe).current_dir(dir).spawn().map_err(|e| format!("เปิด DroidBox ไม่ได้: {e}"))?;
+        Command::new(&exe).current_dir(dir).spawn().map_err(|e| format!("Couldn't start DroidBox: {e}"))?;
     }
-    log("ติดตั้งเสร็จแล้ว".into());
+    log("Installation complete".into());
     Ok(())
 }
 
@@ -249,7 +249,7 @@ fn uninstall(opts: &Options, log: &dyn Fn(String)) -> Result<(), String> {
     for f in ["droidbox.exe", "setup-android.ps1", "README.md"] {
         let p = dir.join(f);
         if p.exists() {
-            std::fs::remove_file(&p).map_err(|e| format!("ลบ {} ไม่ได้: {e}", p.display()))?;
+            std::fs::remove_file(&p).map_err(|e| format!("Couldn't delete {}: {e}", p.display()))?;
         }
     }
     // A running exe can't delete itself: let cmd remove uninstall.exe and the
@@ -263,7 +263,7 @@ fn uninstall(opts: &Options, log: &dyn Fn(String)) -> Result<(), String> {
     // raw_arg: cmd doesn't understand the \" escaping that .arg() would add.
     use std::os::windows::process::CommandExt;
     let _ = hidden("cmd").arg("/c").raw_arg(&cleanup).spawn();
-    log("ถอนการติดตั้ง DroidBox แล้ว (Android SDK และข้อมูลในเครื่อง Android ยังอยู่)".into());
+    log("DroidBox uninstalled (the Android SDK and your Android data are kept)".into());
     Ok(())
 }
 
@@ -321,9 +321,9 @@ impl eframe::App for Setup {
                     ui.add_space(10.0);
                     ui.vertical(|ui| {
                         ui.add_space(4.0);
-                        let title = if self.uninstall { "ถอนการติดตั้ง DroidBox" } else { "ติดตั้ง DroidBox" };
+                        let title = if self.uninstall { "Uninstall DroidBox" } else { "Install DroidBox" };
                         ui.label(RichText::new(title).size(24.0).strong().color(Color32::WHITE));
-                        ui.label(RichText::new(format!("เวอร์ชัน {VERSION} • Android บน PC ลื่น ไม่มีโฆษณา")).color(Color32::GRAY));
+                        ui.label(RichText::new(format!("Version {VERSION} • Smooth Android on your PC, no ads")).color(Color32::GRAY));
                     });
                 });
                 ui.add_space(18.0);
@@ -331,8 +331,8 @@ impl eframe::App for Setup {
                 let working = matches!(self.phase, Phase::Working);
                 match &self.phase {
                     Phase::Ready if self.uninstall => {
-                        ui.label(format!("จะลบ DroidBox ออกจาก {}", self.opts.dir.display()));
-                        ui.label(RichText::new("Android Emulator และข้อมูลในเครื่อง Android จะยังอยู่").color(Color32::GRAY));
+                        ui.label(format!("DroidBox will be removed from {}", self.opts.dir.display()));
+                        ui.label(RichText::new("The Android Emulator and your Android data will be kept").color(Color32::GRAY));
                     }
                     Phase::Ready => self.options_ui(ui),
                     _ => {
@@ -353,24 +353,24 @@ impl eframe::App for Setup {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             match &self.phase {
                                 Phase::Ready => {
-                                    let label = if self.uninstall { "ถอนการติดตั้ง" } else { "ติดตั้ง" };
+                                    let label = if self.uninstall { "Uninstall" } else { "Install" };
                                     let go = egui::Button::new(RichText::new(label).size(16.0).color(Color32::WHITE))
                                         .fill(Color32::from_rgb(0x1e, 0x9e, 0x5a))
                                         .min_size(Vec2::new(120.0, 36.0));
                                     if ui.add(go).clicked() {
                                         self.start(ctx);
                                     }
-                                    if ui.add(egui::Button::new("ยกเลิก").min_size(Vec2::new(90.0, 36.0))).clicked() {
+                                    if ui.add(egui::Button::new("Cancel").min_size(Vec2::new(90.0, 36.0))).clicked() {
                                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                                     }
                                 }
                                 Phase::Working => {}
                                 Phase::Done(r) => {
-                                    if ui.add(egui::Button::new("ปิด").min_size(Vec2::new(90.0, 36.0))).clicked() {
+                                    if ui.add(egui::Button::new("Close").min_size(Vec2::new(90.0, 36.0))).clicked() {
                                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                                     }
                                     if let Err(e) = r {
-                                        ui.label(RichText::new(format!("ไม่สำเร็จ: {e}")).color(Color32::from_rgb(0xff, 0x80, 0x80)));
+                                        ui.label(RichText::new(format!("Failed: {e}")).color(Color32::from_rgb(0xff, 0x80, 0x80)));
                                     }
                                 }
                             }
@@ -383,33 +383,33 @@ impl eframe::App for Setup {
 
 impl Setup {
     fn options_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label("ติดตั้งที่");
+        ui.label("Install to");
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.dir_text).desired_width(ui.available_width() - 80.0));
-            if ui.button("เลือก...").clicked() {
+            if ui.button("Browse...").clicked() {
                 if let Some(d) = rfd::FileDialog::new().pick_folder() {
                     self.dir_text = d.join("DroidBox").display().to_string();
                 }
             }
         });
         ui.add_space(10.0);
-        ui.checkbox(&mut self.opts.desktop, "สร้าง shortcut บน Desktop");
-        ui.checkbox(&mut self.opts.start_menu, "เพิ่มใน Start Menu");
-        ui.checkbox(&mut self.opts.launch, "เปิด DroidBox เมื่อติดตั้งเสร็จ");
+        ui.checkbox(&mut self.opts.desktop, "Create a Desktop shortcut");
+        ui.checkbox(&mut self.opts.start_menu, "Add to the Start Menu");
+        ui.checkbox(&mut self.opts.launch, "Start DroidBox when done");
         ui.add_space(10.0);
         let (ready, text) = &self.android_status;
         if *ready {
             ui.label(RichText::new(format!("✔ {text}")).color(Color32::from_rgb(0x5d, 0xd3, 0x8c)));
         } else {
             ui.label(RichText::new(text).color(Color32::from_rgb(0xf0, 0xc0, 0x60)));
-            ui.checkbox(&mut self.opts.android, "ติดตั้ง Android Emulator และสร้างเครื่อง (ดาวน์โหลดประมาณ 3 GB)");
+            ui.checkbox(&mut self.opts.android, "Install the Android Emulator and create a device (about a 3 GB download)");
             if self.opts.android && !self.java {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("ต้องติดตั้ง Java 17 ก่อน").color(Color32::from_rgb(0xff, 0x90, 0x90)));
-                    if ui.link("ดาวน์โหลด Java 17").clicked() {
+                    ui.label(RichText::new("Java 17 is required first").color(Color32::from_rgb(0xff, 0x90, 0x90)));
+                    if ui.link("Download Java 17").clicked() {
                         let _ = hidden("cmd").args(["/c", "start", "", JAVA_URL]).spawn();
                     }
-                    if ui.small_button("ตรวจอีกครั้ง").clicked() {
+                    if ui.small_button("Check again").clicked() {
                         self.java = has_java();
                     }
                 });
@@ -480,7 +480,7 @@ fn main() -> eframe::Result<()> {
         tx,
         rx,
     };
-    let title = if uninstall_mode { "ถอนการติดตั้ง DroidBox" } else { "ติดตั้ง DroidBox" };
+    let title = if uninstall_mode { "Uninstall DroidBox" } else { "Install DroidBox" };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title)

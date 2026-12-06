@@ -53,9 +53,9 @@ impl Gpu {
     }
     fn label(self) -> &'static str {
         match self {
-            Gpu::Host => "การ์ดจอจริง (เร็วสุด)",
-            Gpu::Auto => "อัตโนมัติ",
-            Gpu::Software => "ซอฟต์แวร์ (ถ้าจอดำ/ค้าง)",
+            Gpu::Host => "Host GPU (fastest)",
+            Gpu::Auto => "Automatic",
+            Gpu::Software => "Software (if the screen is black or frozen)",
         }
     }
 }
@@ -160,7 +160,7 @@ impl App {
             devices_loaded: false,
         };
         if let Some(sdk) = app.sdk.clone() {
-            app.push_log(format!("พบ Android SDK: {}", sdk.root.display()));
+            app.push_log(format!("Found Android SDK: {}", sdk.root.display()));
             app.refresh_avds();
             start_device_poller(sdk, app.tx.clone(), app.ctx.clone());
         }
@@ -197,7 +197,7 @@ impl App {
         self.spawn(|sdk, tx| {
             let _ = match sdk.list_avds() {
                 Ok(list) => tx.send(Msg::Avds(list)),
-                Err(e) => tx.send(Msg::Log(format!("อ่านรายการ AVD ไม่ได้: {e}"))),
+                Err(e) => tx.send(Msg::Log(format!("Couldn't list AVDs: {e}"))),
             };
         });
     }
@@ -207,7 +207,7 @@ impl App {
         self.spawn(move |sdk, tx| {
             let _ = match sdk.packages(&serial) {
                 Ok(p) => tx.send(Msg::Packages(serial, p)),
-                Err(e) => tx.send(Msg::Log(format!("อ่านรายการแอปไม่ได้: {e}"))),
+                Err(e) => tx.send(Msg::Log(format!("Couldn't list apps: {e}"))),
             };
         });
     }
@@ -220,7 +220,7 @@ impl App {
     fn open_avd(&mut self, avd: String) {
         if let Some(dev) = self.running_device(&avd).cloned() {
             // Already running (started by DroidBox or anything else): just attach.
-            self.push_log(format!("เชื่อมต่อ {avd}..."));
+            self.push_log(format!("Connecting to {avd}..."));
             self.attach(avd, dev.serial.clone());
             return;
         }
@@ -244,7 +244,7 @@ impl App {
                 let _ = tx.send(Msg::Log(e));
             }
         });
-        self.push_log(format!("กำลังเปิด {avd}..."));
+        self.push_log(format!("Starting {avd}..."));
         self.attach(avd, format!("emulator-{port}"));
     }
 
@@ -289,7 +289,7 @@ impl App {
         let (serial, target) = (s.serial.clone(), if s.rotation % 2 == 0 { 1 } else { 0 });
         self.spawn(move |sdk, tx| {
             if let Err(e) = sdk.set_rotation(&serial, target) {
-                let _ = tx.send(Msg::Log(format!("หมุนจอไม่ได้: {e}")));
+                let _ = tx.send(Msg::Log(format!("Couldn't rotate the screen: {e}")));
             }
         });
     }
@@ -297,7 +297,7 @@ impl App {
     fn shutdown(&mut self) {
         if let Some(s) = self.session.take() {
             let serial = s.serial.clone();
-            self.push_log(format!("กำลังปิด {}...", s.avd));
+            self.push_log(format!("Shutting down {}...", s.avd));
             self.spawn(move |sdk, _| {
                 let _ = sdk.stop(&serial);
             });
@@ -311,10 +311,10 @@ impl App {
         self.spawn(move |sdk, tx| {
             for apk in apks {
                 let name = apk.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let _ = tx.send(Msg::Log(format!("กำลังติดตั้ง {name}...")));
+                let _ = tx.send(Msg::Log(format!("Installing {name}...")));
                 let msg = match sdk.install_apk(&serial, &apk) {
-                    Ok(_) => format!("ติดตั้ง {name} สำเร็จ"),
-                    Err(e) => format!("ติดตั้ง {name} ไม่สำเร็จ: {}", e.trim()),
+                    Ok(_) => format!("Installed {name}"),
+                    Err(e) => format!("Couldn't install {name}: {}", e.trim()),
                 };
                 let _ = tx.send(Msg::Log(msg));
             }
@@ -328,7 +328,7 @@ impl App {
         let Some(serial) = self.session.as_ref().map(|s| s.serial.clone()) else { return };
         self.spawn(move |sdk, tx| {
             if let Err(e) = sdk.launch(&serial, &package) {
-                let _ = tx.send(Msg::Log(format!("เปิด {package} ไม่ได้: {e}")));
+                let _ = tx.send(Msg::Log(format!("Couldn't open {package}: {e}")));
             }
         });
     }
@@ -349,8 +349,8 @@ impl App {
         let Some(serial) = self.session.as_ref().filter(|s| s.booted).map(|s| s.serial.clone()) else { return };
         self.spawn(move |sdk, tx| {
             let msg = match sdk.screenshot(&serial, &path) {
-                Ok(()) => format!("บันทึกภาพหน้าจอ: {}", path.display()),
-                Err(e) => format!("บันทึกภาพไม่ได้: {e}"),
+                Ok(()) => format!("Screenshot saved: {}", path.display()),
+                Err(e) => format!("Couldn't save the screenshot: {e}"),
             };
             let _ = tx.send(Msg::Log(msg));
         });
@@ -394,9 +394,9 @@ impl App {
                         self.set_fullscreen(false);
                         self.show_log = !booted;
                         self.push_log(if booted {
-                            "Android ปิดแล้ว".to_string()
+                            "Android has shut down".to_string()
                         } else {
-                            format!("เปิด Android ไม่สำเร็จ (emulator ปิดตัวเอง: {status}) — ดูรายละเอียดในบันทึก แล้วลองกดเปิดอีกครั้ง")
+                            format!("Android failed to start (the emulator exited: {status}). See the log for details, then try starting it again")
                         });
                     }
                 }
@@ -427,7 +427,7 @@ impl App {
                         s.booted = booted;
                     }
                     if let Some(serial) = just_booted {
-                        self.push_log("พร้อมใช้งาน");
+                        self.push_log("Ready");
                         self.on_booted(serial);
                     }
                 }
@@ -592,20 +592,20 @@ impl App {
                         let sub = match &self.session {
                             Some(s) if s.booted && self.fps > 0 => format!("{} • Android • {} fps", s.avd, self.fps),
                             Some(s) if s.booted => format!("{} • Android", s.avd),
-                            Some(s) => format!("{} • กำลังเปิด...", s.avd),
+                            Some(s) => format!("{} • Starting...", s.avd),
                             None => "v0.2".to_string(),
                         };
                         ui.label(egui::RichText::new(sub).size(10.0).color(Color32::GRAY));
                     });
                     ui.add_space(24.0);
                     let ready = self.session.as_ref().is_some_and(|s| s.size.is_some());
-                    if icons::button(ui, icons::Icon::Back, "ย้อนกลับ (Esc)", ready).clicked() {
+                    if icons::button(ui, icons::Icon::Back, "Back (Esc)", ready).clicked() {
                         self.send(Input::KeyPress("GoBack".into()));
                     }
-                    if icons::button(ui, icons::Icon::Home, "หน้าหลัก", ready).clicked() {
+                    if icons::button(ui, icons::Icon::Home, "Home", ready).clicked() {
                         self.send(Input::KeyPress("GoHome".into()));
                     }
-                    if icons::button(ui, icons::Icon::Recents, "แอปล่าสุด", ready).clicked() {
+                    if icons::button(ui, icons::Icon::Recents, "Recent apps", ready).clicked() {
                         self.send(Input::KeyPress("AppSwitch".into()));
                     }
 
@@ -615,15 +615,15 @@ impl App {
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         }
                         let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-                        let (ic, tip) = if max { (icons::Icon::Restore, "คืนขนาด") } else { (icons::Icon::Maximize, "ขยาย") };
+                        let (ic, tip) = if max { (icons::Icon::Restore, "Restore") } else { (icons::Icon::Maximize, "Maximize") };
                         if icons::button(ui, ic, tip, true).clicked() {
                             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
                         }
-                        if icons::button(ui, icons::Icon::Minimize, "ซ่อน", true).clicked() {
+                        if icons::button(ui, icons::Icon::Minimize, "Minimize", true).clicked() {
                             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                         }
                         ui.add_space(8.0);
-                        if icons::button(ui, icons::Icon::Menu, "แอปที่ติดตั้ง", self.session.is_some()).clicked() {
+                        if icons::button(ui, icons::Icon::Menu, "Installed apps", self.session.is_some()).clicked() {
                             self.toggle_apps();
                         }
                         // Latest status message lives here, so no bar eats into the Android screen.
@@ -650,51 +650,51 @@ impl App {
                 let booted = self.session.as_ref().is_some_and(|s| s.booted);
                 ui.vertical_centered(|ui| {
                     ui.add_space(8.0);
-                    if icons::tool(ui, Fullscreen, "เต็มจอ (F11)", true).clicked() {
+                    if icons::tool(ui, Fullscreen, "Fullscreen (F11)", true).clicked() {
                         let on = !self.fullscreen;
                         self.set_fullscreen(on);
                     }
                     let portrait = self.session.as_ref().is_some_and(|s| s.rotation % 2 == 1);
-                    let tip = if portrait { "หมุนจอเป็นแนวนอน" } else { "หมุนจอเป็นแนวตั้ง" };
+                    let tip = if portrait { "Rotate to landscape" } else { "Rotate to portrait" };
                     if icons::tool(ui, Rotate, tip, booted).clicked() {
                         self.rotate();
                     }
-                    if icons::tool(ui, VolumeUp, "เพิ่มเสียง", ready).clicked() {
+                    if icons::tool(ui, VolumeUp, "Volume up", ready).clicked() {
                         self.send(Input::KeyPress("AudioVolumeUp".into()));
                     }
-                    if icons::tool(ui, VolumeDown, "ลดเสียง", ready).clicked() {
+                    if icons::tool(ui, VolumeDown, "Volume down", ready).clicked() {
                         self.send(Input::KeyPress("AudioVolumeDown".into()));
                     }
                     icons::separator(ui);
-                    if icons::tool(ui, Apk, "ติดตั้ง APK (หรือลากไฟล์มาวาง)", booted).clicked() {
+                    if icons::tool(ui, Apk, "Install APK (or drag and drop the file)", booted).clicked() {
                         self.pick_apk();
                     }
                     if icons::tool(ui, Store, "Play Store", booted).clicked() {
                         self.launch(PLAY_STORE.into());
                     }
-                    if icons::tool(ui, Grid, "แอปที่ติดตั้ง", booted).clicked() {
+                    if icons::tool(ui, Grid, "Installed apps", booted).clicked() {
                         self.toggle_apps();
                     }
-                    if icons::tool(ui, Camera, "ถ่ายภาพหน้าจอ (Pictures\\DroidBox)", ready).clicked() {
+                    if icons::tool(ui, Camera, "Screenshot (Pictures\\DroidBox)", ready).clicked() {
                         self.screenshot();
                     }
                     icons::separator(ui);
-                    if icons::tool(ui, Log, "บันทึกการทำงาน", true).clicked() {
+                    if icons::tool(ui, Log, "Log", true).clicked() {
                         self.show_log = !self.show_log;
                     }
-                    if icons::tool(ui, Power, "ปิดเครื่อง Android", self.session.is_some()).clicked() {
+                    if icons::tool(ui, Power, "Shut down Android", self.session.is_some()).clicked() {
                         self.shutdown();
                     }
                 });
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                     ui.add_space(8.0);
-                    if icons::tool(ui, Recents, "แอปล่าสุด", ready).clicked() {
+                    if icons::tool(ui, Recents, "Recent apps", ready).clicked() {
                         self.send(Input::KeyPress("AppSwitch".into()));
                     }
-                    if icons::tool(ui, Home, "หน้าหลัก", ready).clicked() {
+                    if icons::tool(ui, Home, "Home", ready).clicked() {
                         self.send(Input::KeyPress("GoHome".into()));
                     }
-                    if icons::tool(ui, Back, "ย้อนกลับ", ready).clicked() {
+                    if icons::tool(ui, Back, "Back", ready).clicked() {
                         self.send(Input::KeyPress("GoBack".into()));
                     }
                 });
@@ -705,45 +705,45 @@ impl App {
         egui::SidePanel::right("apps").default_width(300.0).resizable(true).show(ctx, |ui| {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                ui.heading("แอป");
+                ui.heading("Apps");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("✕").clicked() {
                         self.show_apps = false;
                     }
-                    if ui.button("รีเฟรช").clicked() {
+                    if ui.button("Refresh").clicked() {
                         self.refresh_packages();
                     }
                 });
             });
             ui.horizontal(|ui| {
-                if ui.button("ติดตั้ง APK...").clicked() {
+                if ui.button("Install APK...").clicked() {
                     self.pick_apk();
                 }
                 if ui.button("Play Store").clicked() {
                     self.launch(PLAY_STORE.into());
                 }
             });
-            let search = ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("ค้นหาแอป...").desired_width(f32::INFINITY));
+            let search = ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search apps...").desired_width(f32::INFINITY));
             self.filter_id = Some(search.id);
             ui.separator();
             let filter = self.filter.to_lowercase();
             let pkgs: Vec<String> = self.packages.iter().filter(|p| p.to_lowercase().contains(&filter)).cloned().collect();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 if pkgs.is_empty() {
-                    ui.weak("ยังไม่มีแอป — ติดตั้งจาก Play Store หรือลากไฟล์ .apk มาวาง");
+                    ui.weak("No apps yet. Install from the Play Store or drop an .apk file here");
                 }
                 for pkg in pkgs {
                     ui.horizontal(|ui| {
-                        if ui.small_button("เปิด").clicked() {
+                        if ui.small_button("Open").clicked() {
                             self.launch(pkg.clone());
                         }
-                        if ui.small_button("ลบ").on_hover_text("ถอนการติดตั้ง").clicked() {
+                        if ui.small_button("Remove").on_hover_text("Uninstall").clicked() {
                             let serial = self.session.as_ref().map(|s| s.serial.clone()).unwrap_or_default();
                             let p = pkg.clone();
                             self.spawn(move |sdk, tx| {
                                 let msg = match sdk.uninstall(&serial, &p) {
-                                    Ok(_) => format!("ถอน {p} แล้ว"),
-                                    Err(e) => format!("ถอน {p} ไม่ได้: {e}"),
+                                    Ok(_) => format!("Uninstalled {p}"),
+                                    Err(e) => format!("Couldn't uninstall {p}: {e}"),
                                 };
                                 let _ = tx.send(Msg::Log(msg));
                                 if let Ok(list) = sdk.packages(&serial) {
@@ -761,11 +761,11 @@ impl App {
     fn log_panel(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::bottom("log").resizable(true).default_height(140.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.strong("บันทึก");
-                if ui.small_button("ล้าง").clicked() {
+                ui.strong("Log");
+                if ui.small_button("Clear").clicked() {
                     self.log.clear();
                 }
-                if ui.small_button("ซ่อน").clicked() {
+                if ui.small_button("Hide").clicked() {
                     self.show_log = false;
                 }
             });
@@ -783,9 +783,9 @@ impl App {
         if self.sdk.is_none() {
             ui.vertical_centered(|ui| {
                 ui.add_space(80.0);
-                ui.heading("ยังไม่พบ Android SDK");
-                ui.label("รันสคริปต์ setup-android.ps1 ก่อน แล้วกดค้นหาอีกครั้ง");
-                if ui.button("ค้นหาอีกครั้ง").clicked() {
+                ui.heading("Android SDK not found");
+                ui.label("Run setup-android.ps1 first, then search again");
+                if ui.button("Search again").clicked() {
                     self.sdk = Sdk::find();
                     if let Some(sdk) = self.sdk.clone() {
                         self.refresh_avds();
@@ -798,14 +798,14 @@ impl App {
         ui.vertical_centered(|ui| {
             ui.add_space(ui.available_height() * 0.2);
             ui.label(egui::RichText::new("DroidBox").size(34.0).strong().color(Color32::WHITE));
-            ui.label(egui::RichText::new("Android บน PC — เบา ไม่มีโฆษณา").color(Color32::GRAY));
+            ui.label(egui::RichText::new("Android on your PC: light, no ads").color(Color32::GRAY));
             ui.add_space(24.0);
             if self.avds.is_empty() {
-                ui.label("ยังไม่มีเครื่อง — รัน setup-android.ps1 เพื่อสร้าง");
+                ui.label("No virtual device yet. Run setup-android.ps1 to create one");
             }
             for avd in self.avds.clone() {
                 let running = self.running_device(&avd).is_some();
-                let label = if running { format!("เปิด {avd}  (ทำงานอยู่)") } else { format!("เปิด {avd}") };
+                let label = if running { format!("Open {avd}  (running)") } else { format!("Start {avd}") };
                 let btn = egui::Button::new(egui::RichText::new(label).size(18.0).color(Color32::WHITE))
                     .fill(ACCENT)
                     .min_size(Vec2::new(280.0, 48.0))
@@ -816,12 +816,12 @@ impl App {
                 ui.add_space(8.0);
             }
             ui.add_space(16.0);
-            egui::ComboBox::from_label("กราฟิก").selected_text(self.gpu.label()).show_ui(ui, |ui| {
+            egui::ComboBox::from_label("Graphics").selected_text(self.gpu.label()).show_ui(ui, |ui| {
                 for g in [Gpu::Host, Gpu::Auto, Gpu::Software] {
                     ui.selectable_value(&mut self.gpu, g, g.label());
                 }
             });
-            ui.checkbox(&mut self.cold_boot, "Cold boot (บูตใหม่หมด ไม่ใช้ snapshot)");
+            ui.checkbox(&mut self.cold_boot, "Cold boot (full restart, skip the snapshot)");
         });
     }
 
@@ -908,7 +908,7 @@ impl App {
         if self.fullscreen && self.hint_until.is_some_and(|t| Instant::now() < t) {
             let r = Rect::from_center_size(Pos2::new(area.center().x, area.min.y + 40.0), Vec2::new(300.0, 34.0));
             ui.painter().rect_filled(r, 8.0, Color32::from_black_alpha(190));
-            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "กด F11 เพื่อออกจากเต็มจอ", egui::FontId::proportional(15.0), Color32::WHITE);
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "Press F11 to exit fullscreen", egui::FontId::proportional(15.0), Color32::WHITE);
             ctx.request_repaint_after(Duration::from_millis(200));
         }
     }
@@ -968,11 +968,11 @@ impl eframe::App for App {
         if !dropped.is_empty() {
             let apks: Vec<PathBuf> = dropped.into_iter().filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("apk"))).collect();
             if apks.is_empty() {
-                self.push_log("รองรับเฉพาะไฟล์ .apk");
+                self.push_log("Only .apk files are supported");
             } else if self.session.as_ref().is_some_and(|s| s.booted) {
                 self.install(apks);
             } else {
-                self.push_log("เปิดเครื่องให้บูตเสร็จก่อน แล้วค่อยลาก APK มาวาง");
+                self.push_log("Wait for Android to finish booting, then drop the APK");
             }
         }
 
@@ -1018,7 +1018,7 @@ fn boot_splash(ui: &egui::Ui, area: Rect) {
     let logo = Rect::from_center_size(c - Vec2::new(0.0, 60.0), Vec2::splat(80.0));
     icons::paint_logo(ui.ctx(), p, logo);
     p.text(c + Vec2::new(0.0, 10.0), egui::Align2::CENTER_CENTER, "DroidBox", egui::FontId::proportional(26.0), Color32::WHITE);
-    p.text(c + Vec2::new(0.0, 42.0), egui::Align2::CENTER_CENTER, "กำลังเปิด Android...", egui::FontId::proportional(15.0), Color32::GRAY);
+    p.text(c + Vec2::new(0.0, 42.0), egui::Align2::CENTER_CENTER, "Starting Android...", egui::FontId::proportional(15.0), Color32::GRAY);
     // Indeterminate progress bar
     let bar = Rect::from_center_size(c + Vec2::new(0.0, 74.0), Vec2::new(220.0, 4.0));
     p.rect_filled(bar, 2.0, Color32::from_white_alpha(25));

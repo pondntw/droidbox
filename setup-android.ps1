@@ -16,13 +16,13 @@ $ErrorActionPreference = "Stop"
 # Keep the window open on errors so they can be read (the installer runs this in its own window).
 trap {
     Write-Host ""
-    Write-Host "ผิดพลาด: $_" -ForegroundColor Red
-    Read-Host "กด Enter เพื่อปิด"
+    Write-Host "Error: $_" -ForegroundColor Red
+    Read-Host "Press Enter to close"
     exit 1
 }
 
 if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
-    throw "ต้องมี Java 17 ขึ้นไป (sdkmanager ต้องใช้)"
+    throw "Java 17 or newer is required (sdkmanager needs it)"
 }
 
 $env:ANDROID_HOME = $SdkRoot
@@ -31,7 +31,7 @@ $bin = Join-Path $SdkRoot "cmdline-tools\latest\bin"
 
 # 1) Android command-line tools (sdkmanager / avdmanager)
 if (-not (Test-Path "$bin\sdkmanager.bat")) {
-    Write-Host "== ดาวน์โหลด Android command-line tools ($ToolsZip)"
+    Write-Host "== Downloading Android command-line tools ($ToolsZip)"
     New-Item -ItemType Directory -Force $SdkRoot | Out-Null
     $tmp = Join-Path $env:TEMP "droidbox-cmdline-tools"
     if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
@@ -45,19 +45,19 @@ if (-not (Test-Path "$bin\sdkmanager.bat")) {
 }
 
 # 2) License (interactive: read it and answer y yourself)
-Write-Host "== ยอมรับ license ของ Android SDK"
+Write-Host "== Accepting the Android SDK licenses"
 & "$bin\sdkmanager.bat" --sdk_root="$SdkRoot" --licenses
 
 # 3) Emulator, adb and a fast x86_64 image with Play Store (can run most ARM apps too)
 $image = "system-images;android-$Api;google_apis_playstore;x86_64"
-Write-Host "== ติดตั้ง emulator, platform-tools, $image (ประมาณ 2-3 GB)"
+Write-Host "== Installing emulator, platform-tools, $image (about 2-3 GB)"
 & "$bin\sdkmanager.bat" --sdk_root="$SdkRoot" "platform-tools" "emulator" $image
-if ($LASTEXITCODE -ne 0) { throw "sdkmanager ล้มเหลว" }
+if ($LASTEXITCODE -ne 0) { throw "sdkmanager failed" }
 
 # 4) Create the AVD
-Write-Host "== สร้างเครื่อง $AvdName"
+Write-Host "== Creating device $AvdName"
 "no" | & "$bin\avdmanager.bat" create avd -n $AvdName -k $image -d pixel_6 --force
-if ($LASTEXITCODE -ne 0) { throw "avdmanager ล้มเหลว" }
+if ($LASTEXITCODE -ne 0) { throw "avdmanager failed" }
 
 # 5) Tune it for speed
 $avdHome = if ($env:ANDROID_AVD_HOME) { $env:ANDROID_AVD_HOME } else { Join-Path $env:USERPROFILE ".android\avd" }
@@ -89,12 +89,12 @@ foreach ($key in $settings.Keys) {
 Set-Content -Path $config -Value $lines -Encoding ascii
 
 Write-Host ""
-Write-Host "เสร็จแล้ว: SDK อยู่ที่ $SdkRoot, เครื่อง $AvdName (RAM $RamMB MB, $Cores cores)"
+Write-Host "Done: SDK at $SdkRoot, device $AvdName (RAM $RamMB MB, $Cores cores)"
 if ($Launch -and (Test-Path $Launch)) {
-    Write-Host "กำลังเปิด DroidBox..."
+    Write-Host "Starting DroidBox..."
     Start-Process $Launch
     Start-Sleep -Seconds 3
 } else {
-    Write-Host "เปิด DroidBox ได้เลย (ครั้งแรกจะบูตนานกว่าปกติ)"
-    Read-Host "กด Enter เพื่อปิด"
+    Write-Host "You can start DroidBox now (the first boot takes longer than usual)"
+    Read-Host "Press Enter to close"
 }

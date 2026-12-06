@@ -34,7 +34,7 @@ pub fn button(ui: &mut Ui, icon: Icon, tip: &str, enabled: bool) -> Response {
 
 /// Window close button (red on hover).
 pub fn close_button(ui: &mut Ui) -> Response {
-    icon_button(ui, Vec2::new(44.0, 30.0), Icon::Close, "ปิด", true, Color32::from_rgb(0xd9, 0x3b, 0x3b))
+    icon_button(ui, Vec2::new(44.0, 30.0), Icon::Close, "Close", true, Color32::from_rgb(0xd9, 0x3b, 0x3b))
 }
 
 /// Right-toolbar button.

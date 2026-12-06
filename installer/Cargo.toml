@@ -1,6 +1,6 @@
-[package]
+﻿[package]
 name = "droidbox-setup"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 description = "DroidBox installer (per-user, no admin rights needed)"
 

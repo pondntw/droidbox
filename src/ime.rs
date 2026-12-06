@@ -104,7 +104,7 @@ fn run(
     on_log: impl Fn(String),
 ) {
     if let Err(e) = sdk.ensure_ime(&serial, APK, VERSION) {
-        on_log(format!("ติดตั้งคีย์บอร์ด DroidBox ไม่ได้ (ใช้วิธีพิมพ์แบบเดิมแทน): {e}"));
+        on_log(format!("Couldn't install the DroidBox keyboard (typing the old way instead): {e}"));
         return;
     }
     let mut port = None;

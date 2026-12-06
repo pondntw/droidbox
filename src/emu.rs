@@ -115,7 +115,7 @@ fn discover(console_port: u16) -> Option<(u16, Option<String>)> {
 }
 
 async fn connect(console_port: u16) -> Result<Client, String> {
-    let (port, token) = discover(console_port).ok_or("ยังไม่พบ discovery file")?;
+    let (port, token) = discover(console_port).ok_or("discovery file not found yet")?;
     let ch = tonic::transport::Endpoint::from_shared(format!("http://127.0.0.1:{port}"))
         .map_err(|e| e.to_string())?
         .connect_timeout(Duration::from_secs(2))
@@ -163,7 +163,7 @@ async fn run(
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
     let Some(mut client) = client else {
-        notify(Event::Disconnected(format!("เชื่อมต่อ emulator-{console_port} ไม่ได้: {last_err}")));
+        notify(Event::Disconnected(format!("Can't connect to emulator-{console_port}: {last_err}")));
         return;
     };
 
@@ -216,7 +216,7 @@ async fn run(
                 first
             };
             if let Err(e) = handle_input(&mut input_client, i, &ev2).await {
-                let _ = ev2.send(Event::Log(format!("ส่ง input ไม่ได้: {}", e.message())));
+                let _ = ev2.send(Event::Log(format!("Couldn't send input: {}", e.message())));
                 ctx2.request_repaint();
             }
         }
@@ -239,7 +239,7 @@ async fn stream_frames(mut client: Client, w: usize, h: usize, frame: &Arc<Mutex
     let req = ImageFormat { format: ImgFormat::Rgb888 as i32, width: w as u32, height: h as u32, transport, ..Default::default() };
     let mut stream = match client.stream_screenshot(req).await {
         Ok(s) => s.into_inner(),
-        Err(e) => return format!("เริ่มสตรีมหน้าจอไม่ได้: {}", e.message()),
+        Err(e) => return format!("Couldn't start the screen stream: {}", e.message()),
     };
     let mut map: Option<memmap2::Mmap> = None;
     let reason = loop {
@@ -270,8 +270,8 @@ async fn stream_frames(mut client: Client, w: usize, h: usize, frame: &Arc<Mutex
                 *frame.lock().unwrap() = Some(Frame { image });
                 ctx.request_repaint();
             }
-            Ok(None) => break "emulator ปิดแล้ว".to_string(),
-            Err(e) => break format!("หน้าจอหลุด: {}", e.message()),
+            Ok(None) => break "The emulator has closed".to_string(),
+            Err(e) => break format!("Screen stream lost: {}", e.message()),
         }
     };
     drop(map);
