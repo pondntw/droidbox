@@ -2,6 +2,7 @@
 
 mod emu;
 mod icons;
+mod ime;
 mod sdk;
 
 use eframe::egui::{self, Color32, Key, Pos2, Rect, Sense, Vec2};
@@ -16,6 +17,8 @@ use std::time::{Duration, Instant};
 const PLAY_STORE: &str = "com.android.vending";
 const TITLE_H: f32 = 38.0;
 const TOOLBAR_W: f32 = 46.0;
+/// Narrowest window that still fits every title-bar button.
+const MIN_W: f32 = 560.0;
 const BAR_BG: Color32 = Color32::from_rgb(0x1b, 0x1d, 0x2a);
 const TOOLBAR_BG: Color32 = Color32::from_rgb(0x15, 0x17, 0x22);
 const ACCENT: Color32 = Color32::from_rgb(0x4c, 0x8b, 0xf5);
@@ -69,6 +72,8 @@ struct Session {
     rotation: u8,
     /// Keeps the rotation watcher alive; cleared when the session ends.
     watching: Option<Arc<AtomicBool>>,
+    /// DroidBox's own Android keyboard: instant typing in any language.
+    ime: Option<ime::ImeLink>,
 }
 
 impl Drop for Session {
@@ -246,7 +251,7 @@ impl App {
     fn attach(&mut self, avd: String, serial: String) {
         let link = EmuLink::connect(console_port(&serial).unwrap_or(5554), self.ctx.clone());
         let booted = self.devices.iter().any(|d| d.serial == serial && d.booted);
-        self.session = Some(Session { serial: serial.clone(), avd, link, size: None, booted, rotation: 0, watching: None });
+        self.session = Some(Session { serial: serial.clone(), avd, link, size: None, booted, rotation: 0, watching: None, ime: None });
         self.texture = None;
         self.packages.clear();
         if booted {
@@ -258,8 +263,16 @@ impl App {
     fn on_booted(&mut self, serial: String) {
         self.refresh_packages();
         let alive = Arc::new(AtomicBool::new(true));
+        let ime = self.sdk.clone().map(|sdk| {
+            let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+            ime::ImeLink::start(sdk, serial.clone(), move |line| {
+                let _ = tx.send(Msg::Log(line));
+                ctx.request_repaint();
+            })
+        });
         if let Some(s) = self.session.as_mut().filter(|s| s.serial == serial) {
             s.watching = Some(alive.clone());
+            s.ime = ime;
         }
         self.spawn(move |sdk, tx| {
             let _ = sdk.tune_for_desktop(&serial);
@@ -485,7 +498,8 @@ impl App {
         }
         let (dw, dh) = if s.rotation % 2 == 1 { (h, w) } else { (w, h) };
         let screen_h = self.ctx.screen_rect().height() - TITLE_H;
-        let screen_w = (screen_h * dw as f32 / dh as f32).round();
+        // Keep room for the title bar's buttons (portrait gets side bars instead).
+        let screen_w = (screen_h * dw as f32 / dh as f32).round().max(MIN_W - TOOLBAR_W);
         let apps = if self.show_apps { 300.0 } else { 0.0 };
         self.ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(screen_w + TOOLBAR_W + apps, screen_h + TITLE_H)));
     }
@@ -505,8 +519,26 @@ impl App {
         if typing_in_ui || !self.session.as_ref().is_some_and(|s| s.size.is_some()) {
             return;
         }
+        // Fast path: DroidBox's keyboard inside Android (falls back to the old
+        // gRPC / clipboard path until it is connected).
+        let ime = self.session.as_ref().and_then(|s| s.ime.as_ref()).filter(|i| i.connected());
         for ev in events {
             match ev {
+                egui::Event::Text(t) | egui::Event::Paste(t) if ime.is_some() => {
+                    if let Some(ime) = ime {
+                        ime.text(&t);
+                    }
+                }
+                // In a text field: Backspace/Enter/arrows go the same way as the text,
+                // so they stay in order. (Releases take the old path: Android drops a
+                // stray key-up, but a lost one would leave a key held down.)
+                egui::Event::Key { key, pressed: true, modifiers, .. }
+                    if !modifiers.any() && ime.is_some_and(|i| i.editing()) && ime_key(key).is_some() =>
+                {
+                    if let (Some(ime), Some(code)) = (ime, ime_key(key)) {
+                        ime.key(code);
+                    }
+                }
                 egui::Event::Text(t) => self.send(Input::Text(t)),
                 egui::Event::Paste(t) => self.send(Input::Paste(t)),
                 egui::Event::Copy => self.send(Input::Ctrl('c')),
@@ -1046,6 +1078,24 @@ fn android_key(key: Key) -> Option<&'static str> {
     })
 }
 
+/// Keys sent through DroidBox's keyboard while a text field has focus.
+fn ime_key(key: Key) -> Option<i32> {
+    use ime::keycode::*;
+    Some(match key {
+        Key::Enter => ENTER,
+        Key::Backspace => DEL,
+        Key::Delete => FORWARD_DEL,
+        Key::Tab => TAB,
+        Key::ArrowUp => UP,
+        Key::ArrowDown => DOWN,
+        Key::ArrowLeft => LEFT,
+        Key::ArrowRight => RIGHT,
+        Key::Home => MOVE_HOME,
+        Key::End => MOVE_END,
+        _ => return None,
+    })
+}
+
 /// "com.instagram.android" -> "Instagram"
 fn short_name(pkg: &str) -> String {
     let pick = pkg
@@ -1107,7 +1157,7 @@ fn main() -> eframe::Result<()> {
             .with_icon(Arc::new(eframe::icon_data::from_png_bytes(icons::ICON_PNG).unwrap_or_default()))
             // Android area exactly 1280x720 (16:9) next to the title bar and toolbar.
             .with_inner_size([1280.0 + TOOLBAR_W, 720.0 + TITLE_H])
-            .with_min_inner_size([420.0, 440.0])
+            .with_min_inner_size([MIN_W, 440.0])
             .with_decorations(false)
             .with_drag_and_drop(true),
         ..Default::default()

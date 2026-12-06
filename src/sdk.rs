@@ -182,6 +182,48 @@ impl Sdk {
     }
 
 
+    /// Installs (or updates) DroidBox's keyboard and makes it the active input method.
+    pub fn ensure_ime(&self, serial: &str, apk: &[u8], version: u32) -> Result<(), String> {
+        let info = self.adb_s(serial, &["shell", &format!("dumpsys package {} | grep -m1 versionCode=", crate::ime::PACKAGE)])
+            .unwrap_or_default();
+        let installed = info
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix("versionCode="))
+            .and_then(|v| v.parse::<u32>().ok());
+        if installed.map_or(true, |v| v < version) {
+            let path = std::env::temp_dir().join(format!("droidbox-ime-{}.apk", std::process::id()));
+            std::fs::write(&path, apk).map_err(|e| e.to_string())?;
+            let p = path.to_string_lossy().into_owned();
+            let mut out = self.adb_s(serial, &["install", "-r", &p]).unwrap_or_else(|e| e);
+            if out.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") {
+                // Signed with a different key (e.g. a self-built copy): replace it.
+                let _ = self.adb_s(serial, &["uninstall", crate::ime::PACKAGE]);
+                out = self.adb_s(serial, &["install", &p]).unwrap_or_else(|e| e);
+            }
+            let _ = std::fs::remove_file(&path);
+            if !out.contains("Success") {
+                return Err(out.trim().to_string());
+            }
+        }
+        // Right after an install Android may not list the keyboard yet: retry.
+        let id = crate::ime::ID;
+        let mut last = String::new();
+        for _ in 0..10 {
+            match self.adb_s(serial, &["shell", &format!("ime enable {id} && ime set {id}")]) {
+                Ok(out) if out.contains("selected") => return Ok(()),
+                Ok(out) | Err(out) => last = out,
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        Err(last.trim().to_string())
+    }
+
+    /// `adb forward tcp:0 localabstract:<name>`: returns the local port.
+    pub fn forward_local(&self, serial: &str, name: &str) -> Result<u16, String> {
+        let out = self.adb_s(serial, &["forward", "tcp:0", &format!("localabstract:{name}")])?;
+        out.trim().parse().map_err(|_| format!("adb forward: {out}"))
+    }
+
     /// Lock the display to a rotation: 0 = natural (landscape here), 1 = 90°, 2 = 180°, 3 = 270°.
     pub fn set_rotation(&self, serial: &str, rotation: u8) -> Result<String, String> {
         let cmd = format!("settings put system accelerometer_rotation 0; settings put system user_rotation {rotation}");

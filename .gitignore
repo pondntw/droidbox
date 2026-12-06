@@ -2,3 +2,4 @@
 /dist
 /bin
 *.exe
+/ime/droidbox-ime.keystore

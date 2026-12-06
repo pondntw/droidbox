@@ -20,7 +20,8 @@ Android บน PC แบบหน้าต่างเดียวเหมื�
 - เต็มจอ: ปุ่มขวาบนสุด หรือกด **F11** — ภาพ Android ขยายเต็มพื้นที่หน้าต่าง
 - หมุนจอแนวตั้ง/แนวนอน (แนวตั้งจะมีขอบดำซ้ายขวา) แอปที่บังคับแนวจอเองก็หมุนตามให้
 - ลื่นสูงสุด 60 fps (ดูตัวเลข fps ที่แถบบนตอนจอขยับ)
-- พิมพ์ด้วยคีย์บอร์ดคอมได้เลย รวมถึงภาษาไทย (ส่งผ่าน clipboard แล้ววาง)
+- พิมพ์ด้วยคีย์บอร์ดคอมได้เลย ทุกภาษารวมถึงภาษาไทย ตัวอักษรขึ้นทันที ผ่านคีย์บอร์ด Android ของ DroidBox เอง
+  (ติดตั้งและเลือกให้อัตโนมัติตอนเปิดเครื่อง ไม่มีคีย์บอร์ดบนจอมาบัง ถ้าเปลี่ยนไปใช้คีย์บอร์ดอื่นใน Android จะกลับไปพิมพ์ผ่าน clipboard แทน)
 - Ctrl+V วางข้อความจากคอมเข้า Android, Ctrl+C คัดลอกจาก Android กลับมาที่คอม
 - เมาส์ = นิ้วแตะ ลากได้ เลื่อนด้วยลูกกลิ้ง
 - ติดตั้ง APK (ปุ่มหรือลากไฟล์มาวาง), เปิด Play Store, รายการแอป (เปิด/ถอน), ถ่ายภาพหน้าจอ (Pictures\DroidBox), ปรับเสียง
@@ -37,6 +38,10 @@ powershell -ExecutionPolicy Bypass -File .\setup-android.ps1
 # โปรแกรมอย่างเดียว -> target\release\droidbox.exe
 cargo build --release
 
+# คีย์บอร์ด Android (ทำเฉพาะตอนแก้โค้ดใน ime\) -> assets\droidbox-ime.apk
+# ต้องมี JDK 17 และใน SDK: sdkmanager "build-tools;35.0.0" "platforms;android-35"
+powershell -ExecutionPolicy Bypass -File .\ime\build-apk.ps1
+
 # ตัวติดตั้ง -> dist\DroidBox-Setup-<version>.exe
 powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 ```
@@ -49,6 +54,8 @@ powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 - `src/emu.rs` ต่อ gRPC ของ emulator: สตรีมภาพผ่าน shared memory, ส่ง touch / key / clipboard
 - `src/icons.rs` ไอคอนวาดเอง
 - `src/sdk.rs` หา SDK, สั่ง `adb` / `emulator`
+- `src/ime.rs` ส่งข้อความที่พิมพ์ไปยังคีย์บอร์ด DroidBox ใน Android (ผ่าน `adb forward`)
+- `ime/` คีย์บอร์ด Android (InputMethodService, Java) build โดยไม่ใช้ Gradle ด้วย `build-apk.ps1` แก้โค้ดแล้วเพิ่ม `-VersionCode` ให้ตรงกับ `VERSION` ใน `src/ime.rs`
 - `installer/` ตัวติดตั้ง (Rust + egui) ที่มี droidbox.exe ต่อท้ายไฟล์ ใช้เป็นตัวถอนการติดตั้งด้วย
 - `assets/` ไอคอนแอป (`make-icon.ps1` สร้าง `droidbox.ico` / `droidbox.png`)
 - `proto/emulator_controller.proto` API ของ emulator (คัดลอกจาก `emulator\lib` ของ Android SDK)
