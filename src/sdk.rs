@@ -171,10 +171,13 @@ impl Sdk {
 
     /// Desktop-friendly device tweaks, applied after every boot:
     /// - let the PC keyboard type directly (no on-screen keyboard while a hardware one is attached)
+    /// - no "<app> pasted from your clipboard" toasts (Settings > Privacy > Show clipboard
+    ///   access): Ctrl+V and the fallback typing path go through the clipboard
     /// - drop the phone emulation overlays (e.g. pixel_6) that paint a camera punch-hole
     ///   and rounded corners onto the screen
     pub fn tune_for_desktop(&self, serial: &str) -> Result<String, String> {
         self.adb_s(serial, &["shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0"])?;
+        self.adb_s(serial, &["shell", "settings", "put", "secure", "clipboard_show_access_notifications", "0"])?;
         self.adb_s(
             serial,
             &["shell", "for o in $(cmd overlay list | grep '^\\[x\\].*\\.emulation\\.' | cut -c5-); do cmd overlay disable $o; done"],
