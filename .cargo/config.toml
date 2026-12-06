@@ -1,0 +1,6 @@
+# Only used with the GNU (MinGW) Rust toolchain: link with the MinGW bundled
+# with Rust (some standalone MinGW installs lack libgcc_eh). No effect on MSVC.
+# Tip: if the project sits in a very deep folder, MinGW tools can hit MAX_PATH;
+# set CARGO_TARGET_DIR to a short path (e.g. C:\dbx) before building.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-self-contained=yes"]

@@ -1,0 +1,12 @@
+[package]
+name = "droidbox-setup"
+version = "0.3.0"
+edition = "2021"
+description = "DroidBox installer (per-user, no admin rights needed)"
+
+[dependencies]
+eframe = "0.29"
+rfd = "0.15"
+
+[build-dependencies]
+embed-resource = "3"

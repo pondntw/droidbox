@@ -1,0 +1,28 @@
+[package]
+name = "droidbox"
+version = "0.3.0"
+edition = "2021"
+description = "Lightweight Android emulator launcher (no ads) built on the official Android Emulator"
+
+[dependencies]
+eframe = "0.29"
+rfd = "0.15"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tonic = "0.12"
+prost = "0.13"
+memmap2 = "0.9"
+tokio-stream = "0.1"
+
+[build-dependencies]
+tonic-build = { version = "0.12", default-features = false, features = ["prost"] }
+protox = "0.7"
+embed-resource = "3"
+
+[workspace]
+members = [".", "installer"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
